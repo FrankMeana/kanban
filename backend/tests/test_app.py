@@ -1,6 +1,7 @@
 import sqlite3
 from pathlib import Path
 
+import httpx
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -167,3 +168,101 @@ def test_put_board_rejects_invalid_payload(tmp_path: Path, monkeypatch) -> None:
         )
 
     assert response.status_code == 422
+
+
+def test_ai_chat_requires_authentication(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
+
+    with TestClient(app) as client:
+        response = client.post("/api/ai/chat", json={"message": "What is 2+2?"})
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Authentication required."}
+
+
+def test_ai_chat_returns_openrouter_reply(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-api-key")
+
+    captured: dict[str, object] = {}
+    original_post = httpx.Client.post
+
+    def fake_post(self: httpx.Client, url: str, *args, **kwargs) -> httpx.Response:
+        if url != "https://openrouter.ai/api/v1/chat/completions":
+            return original_post(self, url, *args, **kwargs)
+
+        captured["url"] = url
+        captured["headers"] = kwargs.get("headers")
+        captured["json"] = kwargs.get("json")
+        request = httpx.Request("POST", url)
+        return httpx.Response(
+            200,
+            request=request,
+            json={
+                "model": "openai/gpt-oss-120b:free",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": "4",
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 10,
+                    "completion_tokens": 2,
+                    "total_tokens": 12,
+                },
+            },
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+
+    with TestClient(app) as client:
+        client.post("/api/auth/login", json={"username": "user", "password": "password"})
+        response = client.post(
+            "/api/ai/chat",
+            json={"message": "What is 2+2? Answer with only the number."},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "reply": "4",
+        "model": "openai/gpt-oss-120b:free",
+        "usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": 2,
+            "total_tokens": 12,
+        },
+    }
+    assert captured["url"] == "https://openrouter.ai/api/v1/chat/completions"
+    assert captured["headers"] == {
+        "Authorization": "Bearer test-api-key",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "http://localhost:8000",
+        "X-OpenRouter-Title": "Project Management MVP",
+    }
+    assert captured["json"] == {
+        "model": "openai/gpt-oss-120b:free",
+        "messages": [
+            {
+                "role": "user",
+                "content": "What is 2+2? Answer with only the number.",
+            }
+        ],
+        "user": "user",
+    }
+
+
+def test_ai_chat_returns_clear_error_when_api_key_is_missing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    with TestClient(app) as client:
+        client.post("/api/auth/login", json={"username": "user", "password": "password"})
+        response = client.post("/api/ai/chat", json={"message": "What is 2+2?"})
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "OPENROUTER_API_KEY is not configured."}

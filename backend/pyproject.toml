@@ -5,13 +5,13 @@ description = "FastAPI backend for the project management MVP"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi",
+    "httpx",
     "itsdangerous",
     "uvicorn[standard]",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx",
     "pytest",
 ]
 

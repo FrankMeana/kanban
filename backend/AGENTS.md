@@ -8,6 +8,7 @@ This directory contains the FastAPI backend for the project management MVP.
 - Expose health and sample API endpoints
 - Handle MVP login/logout with a session cookie
 - Expose the authenticated board API
+- Expose the authenticated AI chat API
 - Initialize SQLite storage automatically
 - Seed a default board for new users
 
@@ -19,10 +20,12 @@ This directory contains the FastAPI backend for the project management MVP.
   SQLite initialization and persistence helpers for users and boards.
 - `app/board_schema.py`
   Pydantic models for the persisted board payload shape.
+- `app/openrouter.py`
+  Minimal OpenRouter client and configuration helpers for AI requests.
 - `app/default_board.py`
   Backend copy of the default board seed data.
 - `tests/test_app.py`
-  Backend tests covering health, auth, database creation, default board seeding, board reads, board writes, and invalid payload handling.
+  Backend tests covering health, auth, database creation, default board seeding, board reads, board writes, invalid payload handling, and AI connectivity behavior.
 
 ## API endpoints
 
@@ -40,6 +43,8 @@ This directory contains the FastAPI backend for the project management MVP.
   Returns the signed-in user's board, creating the user and default board if needed.
 - `PUT /api/board`
   Replaces the signed-in user's board with a validated payload.
+- `POST /api/ai/chat`
+  Sends one authenticated user message to OpenRouter and returns the assistant reply.
 
 ## Persistence notes
 
@@ -47,6 +52,7 @@ This directory contains the FastAPI backend for the project management MVP.
 - The backend creates the data directory and database file automatically.
 - The board is stored as one JSON blob per user.
 - The backend currently supports one board per user.
+- The AI route expects `OPENROUTER_API_KEY` in the environment and fails clearly when it is missing.
 
 ## Guidance
 

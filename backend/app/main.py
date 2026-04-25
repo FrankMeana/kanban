@@ -9,6 +9,11 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.board_schema import BoardPayload
 from app.db import get_or_create_board, init_db, save_board
+from app.openrouter import (
+    OpenRouterConfigError,
+    OpenRouterRequestError,
+    ask_openrouter,
+)
 
 STATIC_DIR = os.getenv("STATIC_DIR", "static")
 VALID_USERNAME = "user"
@@ -41,6 +46,22 @@ app.add_middleware(
 class LoginRequest(BaseModel):
     username: str
     password: str
+
+
+class AIChatRequest(BaseModel):
+    message: str
+
+
+class AIUsageResponse(BaseModel):
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+
+
+class AIChatResponse(BaseModel):
+    reply: str
+    model: str
+    usage: AIUsageResponse | None = None
 
 
 def get_session_payload(request: Request) -> dict[str, str | bool]:
@@ -107,6 +128,34 @@ def get_board(request: Request) -> BoardPayload:
 def put_board(board: BoardPayload, request: Request) -> BoardPayload:
     username = require_authenticated_username(request)
     return save_board(username, board)
+
+
+@app.post("/api/ai/chat", response_model=AIChatResponse)
+def chat_with_ai(payload: AIChatRequest, request: Request) -> AIChatResponse:
+    username = require_authenticated_username(request)
+
+    try:
+        completion = ask_openrouter(payload.message, username=username)
+    except OpenRouterConfigError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc),
+        ) from exc
+    except OpenRouterRequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
+
+    usage = None
+    if completion.usage is not None:
+        usage = AIUsageResponse.model_validate(completion.usage.model_dump())
+
+    return AIChatResponse(
+        reply=completion.choices[0].message.content,
+        model=completion.model,
+        usage=usage,
+    )
 
 
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="frontend")
