@@ -4,7 +4,7 @@ This project will be built one part at a time. We only move to the next part aft
 
 Assumptions for the MVP:
 - The frontend will be statically built and served by FastAPI.
-- Login will use hardcoded credentials: `user` / `password`.
+- Login will use hardcoded credentials: `Frank` / `Harbor!Slate47Mint`.
 - The backend will manage login state with a simple session cookie.
 - SQLite will support multiple users, but each user will have exactly one board for this MVP.
 - The board will be stored as JSON in SQLite with a minimal relational wrapper.
@@ -115,7 +115,7 @@ Tests:
 
 Success criteria:
 - Unauthenticated visits to `/` show the login screen.
-- `user` / `password` grants access to the board.
+- `Frank` / `Harbor!Slate47Mint` grants access to the board.
 - Invalid credentials do not grant access.
 - Logout clears access and returns the user to the login view.
 
@@ -194,12 +194,12 @@ Success criteria:
 Goal: prove the backend can successfully call OpenRouter.
 
 Checklist:
-- [ ] Add backend configuration loading for `OPENROUTER_API_KEY`.
-- [ ] Add a small OpenRouter client module.
-- [ ] Use `openai/gpt-oss-120b:free` as the configured model.
-- [ ] Add one backend endpoint or internal test path to validate AI connectivity.
-- [ ] Keep request and response handling minimal and observable.
-- [ ] Fail clearly if the API key is missing.
+- [x] Add backend configuration loading for `OPENROUTER_API_KEY`.
+- [x] Add a small OpenRouter client module.
+- [x] Use `openai/gpt-oss-120b:free` as the configured model.
+- [x] Add one backend endpoint or internal test path to validate AI connectivity.
+- [x] Keep request and response handling minimal and observable.
+- [x] Fail clearly if the API key is missing.
 
 Tests:
 - Automated backend test for request construction with mocked HTTP if needed.
@@ -215,13 +215,13 @@ Success criteria:
 Goal: send board context plus chat history to the model and receive structured results.
 
 Checklist:
-- [ ] Define the structured output schema for AI responses.
-- [ ] Include the current board JSON in each AI request.
-- [ ] Include the user's question and recent conversation history.
-- [ ] Parse the structured output safely in the backend.
-- [ ] Support responses that either only answer the user or answer and update the board.
-- [ ] Validate any AI-proposed board update before returning it.
-- [ ] Keep the contract simple for the frontend.
+- [x] Define the structured output schema for AI responses.
+- [x] Include the current board JSON in each AI request.
+- [x] Include the user's question and recent conversation history.
+- [x] Parse the structured output safely in the backend.
+- [x] Support responses that either only answer the user or answer and update the board.
+- [x] Validate any AI-proposed board update before returning it.
+- [x] Keep the contract simple for the frontend.
 
 Tests:
 - Backend tests for prompt payload construction.
@@ -239,13 +239,13 @@ Success criteria:
 Goal: add the AI chat experience to the UI and reflect board updates automatically.
 
 Checklist:
-- [ ] Design and build a sidebar chat UI that fits the existing visual system.
-- [ ] Add message input, message list, and loading states.
-- [ ] Send board context and chat history through the backend AI endpoint.
-- [ ] Render the assistant reply in the sidebar.
-- [ ] Apply AI-driven board updates to the UI automatically when returned.
-- [ ] Persist AI-updated board state through the existing backend flow.
-- [ ] Ensure the layout works on desktop and mobile widths.
+- [x] Design and build a sidebar chat UI that fits the existing visual system.
+- [x] Add message input, message list, and loading states.
+- [x] Send board context and chat history through the backend AI endpoint.
+- [x] Render the assistant reply in the sidebar.
+- [x] Apply AI-driven board updates to the UI automatically when returned.
+- [x] Persist AI-updated board state through the existing backend flow.
+- [x] Ensure the layout works on desktop and mobile widths.
 
 Tests:
 - Frontend unit tests for chat UI state changes where practical.

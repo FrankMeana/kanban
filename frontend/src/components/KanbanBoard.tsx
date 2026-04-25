@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -8,6 +8,8 @@ import {
   useSensor,
   useSensors,
   closestCorners,
+  pointerWithin,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
@@ -23,6 +25,16 @@ type KanbanBoardProps = {
   isLoggingOut?: boolean;
   boardStatusMessage?: string;
   boardStatusTone?: "neutral" | "error";
+  sidebar?: ReactNode;
+};
+
+const kanbanCollisionDetection: CollisionDetection = (args) => {
+  const pointerHits = pointerWithin(args);
+  if (pointerHits.length > 0) {
+    return pointerHits;
+  }
+
+  return closestCorners(args);
 };
 
 export const KanbanBoard = ({
@@ -33,6 +45,7 @@ export const KanbanBoard = ({
   isLoggingOut = false,
   boardStatusMessage,
   boardStatusTone = "neutral",
+  sidebar,
 }: KanbanBoardProps) => {
   const [internalBoard, setInternalBoard] = useState<BoardData>(() => initialData);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
@@ -100,6 +113,32 @@ export const KanbanBoard = ({
     }));
   };
 
+  const handleRenameCardTitle = (cardId: string, title: string) => {
+    updateBoard((prev) => ({
+      ...prev,
+      cards: {
+        ...prev.cards,
+        [cardId]: {
+          ...prev.cards[cardId],
+          title,
+        },
+      },
+    }));
+  };
+
+  const handleRenameCardDetails = (cardId: string, details: string) => {
+    updateBoard((prev) => ({
+      ...prev,
+      cards: {
+        ...prev.cards,
+        [cardId]: {
+          ...prev.cards[cardId],
+          details,
+        },
+      },
+    }));
+  };
+
   const handleDeleteCard = (columnId: string, cardId: string) => {
     updateBoard((prev) => ({
       ...prev,
@@ -118,6 +157,22 @@ export const KanbanBoard = ({
   };
 
   const activeCard = activeCardId ? cardsById[activeCardId] : null;
+  const boardColumns = (
+    <section className="grid gap-6 lg:grid-cols-5">
+      {board.columns.map((column) => (
+        <KanbanColumn
+          key={column.id}
+          column={column}
+          cards={column.cardIds.map((cardId) => board.cards[cardId])}
+          onRename={handleRenameColumn}
+          onRenameCardTitle={handleRenameCardTitle}
+          onRenameCardDetails={handleRenameCardDetails}
+          onAddCard={handleAddCard}
+          onDeleteCard={handleDeleteCard}
+        />
+      ))}
+    </section>
+  );
 
   return (
     <div className="relative overflow-hidden">
@@ -196,22 +251,18 @@ export const KanbanBoard = ({
 
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCorners}
+          collisionDetection={kanbanCollisionDetection}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
         >
-          <section className="grid gap-6 lg:grid-cols-5">
-            {board.columns.map((column) => (
-              <KanbanColumn
-                key={column.id}
-                column={column}
-                cards={column.cardIds.map((cardId) => board.cards[cardId])}
-                onRename={handleRenameColumn}
-                onAddCard={handleAddCard}
-                onDeleteCard={handleDeleteCard}
-              />
-            ))}
-          </section>
+          {sidebar ? (
+            <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_360px]">
+              {boardColumns}
+              <div className="min-w-0">{sidebar}</div>
+            </div>
+          ) : (
+            boardColumns
+          )}
           <DragOverlay>
             {activeCard ? (
               <div className="w-[260px]">

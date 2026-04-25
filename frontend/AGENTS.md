@@ -15,7 +15,7 @@ This directory contains the Next.js frontend for the project management MVP. It 
 ## Current behavior
 
 - The app renders a login screen at `/` until the user is authenticated.
-- The accepted MVP credentials are `user` / `password`.
+- The accepted MVP credentials are `Frank` / `Harbor!Slate47Mint`.
 - The frontend checks session state through backend auth endpoints.
 - After login, the app renders a single Kanban board at `/`.
 - The board has 5 columns: Backlog, Discovery, In Progress, Review, and Done.
@@ -27,7 +27,9 @@ This directory contains the Next.js frontend for the project management MVP. It 
 - Board state loads from the backend after login.
 - Board changes are persisted back to the backend as whole-board saves.
 - Board changes now survive refresh and re-login for the same user.
-- There is no board persistence or AI UI yet.
+- The board screen includes an AI sidebar for chat-driven card updates.
+- AI replies stay in client state for the current session only.
+- AI-proposed board updates are applied immediately in the UI and then persisted through the existing whole-board save flow.
 
 ## Important files
 
@@ -42,7 +44,9 @@ This directory contains the Next.js frontend for the project management MVP. It 
 - `src/components/PersistentKanbanBoard.tsx`
   Loads the board from the backend, queues whole-board saves, and handles simple loading and failure states.
 - `src/components/KanbanBoard.tsx`
-  Main board component. Supports both uncontrolled demo usage and controlled persisted usage, and owns the board interaction logic.
+  Main board component. Supports both uncontrolled demo usage and controlled persisted usage, owns the board interaction logic, and can render the optional sidebar layout.
+- `src/components/AIChatSidebar.tsx`
+  Presentational chat sidebar for the board screen.
 - `src/components/KanbanColumn.tsx`
   Renders a column, inline title editing, sortable card list, and new-card form.
 - `src/components/KanbanCard.tsx`
@@ -53,6 +57,8 @@ This directory contains the Next.js frontend for the project management MVP. It 
   Handles add-card form open/close state and submission.
 - `src/lib/kanban.ts`
   Defines the board types, demo seed data, `moveCard`, and `createId`.
+- `src/lib/api.ts`
+  Frontend API client for auth, board persistence, and AI chat requests.
 
 ## Data shape
 
@@ -90,11 +96,11 @@ This shape should remain the source of truth for backend payload compatibility u
 - `src/components/AuthApp.test.tsx`
   Covers unauthenticated state, successful login, failed login, and logout state transitions.
 - `src/components/PersistentKanbanBoard.test.tsx`
-  Covers board loading and save-trigger behavior.
+  Covers board loading, save-trigger behavior, and AI-driven board updates.
 - `src/components/KanbanBoard.test.tsx`
   Covers rendering, column renaming, and add/remove card interactions.
 - `tests/kanban.spec.ts`
-  Covers login gating, failed login, persisted load, refresh persistence, logout, and persisted board interactions in Playwright.
+  Covers login gating, failed login, persisted load, refresh persistence, logout, persisted board interactions, and route-mocked AI sidebar flows in Playwright.
 
 Useful commands:
 
@@ -107,5 +113,6 @@ Useful commands:
 - Keep the board interactions simple. Do not add extra product features unless required by the current plan step.
 - Preserve the current visual language unless a planned feature requires extending it.
 - Keep auth checks and board data flow separate. `AuthApp` owns authentication state, while `PersistentKanbanBoard` owns backend board loading and saving.
+- Keep AI orchestration in `PersistentKanbanBoard`; keep `AIChatSidebar` presentational.
 - Keep the board payload aligned with the backend whole-board API and avoid introducing per-card API assumptions unless a later plan step requires them.
 - Keep tests close to behavior changes. Do not postpone test updates until later steps.

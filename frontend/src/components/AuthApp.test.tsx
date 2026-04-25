@@ -40,7 +40,7 @@ describe("AuthApp", () => {
     mockFetch
       .mockImplementationOnce(() => jsonResponse({ authenticated: false }))
       .mockImplementationOnce(() =>
-        jsonResponse({ authenticated: true, username: "user" })
+        jsonResponse({ authenticated: true, username: "Frank" })
       )
       .mockImplementationOnce(() => jsonResponse(initialData));
 
@@ -52,7 +52,7 @@ describe("AuthApp", () => {
     expect(
       await screen.findByRole("heading", { name: /kanban studio/i })
     ).toBeVisible();
-    expect(screen.getByText("user")).toBeVisible();
+    expect(screen.getByText("Frank")).toBeVisible();
   });
 
   it("shows an error when login fails", async () => {
@@ -77,7 +77,7 @@ describe("AuthApp", () => {
   it("logs out and returns to the login form", async () => {
     mockFetch
       .mockImplementationOnce(() =>
-        jsonResponse({ authenticated: true, username: "user" })
+        jsonResponse({ authenticated: true, username: "Frank" })
       )
       .mockImplementationOnce(() => jsonResponse(initialData))
       .mockImplementationOnce(() => jsonResponse({ authenticated: false }));

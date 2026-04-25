@@ -5,6 +5,22 @@ export type SessionPayload = {
   username?: string;
 };
 
+export type AIChatHistoryMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+export type AIChatResponse = {
+  reply: string;
+  board: BoardData | null;
+  model: string;
+  usage?: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+  } | null;
+};
+
 export class ApiError extends Error {
   status: number;
 
@@ -64,4 +80,18 @@ export const putBoard = (board: BoardData) =>
   jsonRequest<BoardData>("/api/board", {
     method: "PUT",
     body: JSON.stringify(board),
+  });
+
+export const chatWithAI = ({
+  message,
+  history,
+  board,
+}: {
+  message: string;
+  history: AIChatHistoryMessage[];
+  board: BoardData;
+}) =>
+  jsonRequest<AIChatResponse>("/api/ai/chat", {
+    method: "POST",
+    body: JSON.stringify({ message, history, board }),
   });

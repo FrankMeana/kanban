@@ -9,6 +9,7 @@ This directory contains the FastAPI backend for the project management MVP.
 - Handle MVP login/logout with a session cookie
 - Expose the authenticated board API
 - Expose the authenticated AI chat API
+- Validate structured AI responses before returning optional board updates
 - Initialize SQLite storage automatically
 - Seed a default board for new users
 
@@ -21,7 +22,9 @@ This directory contains the FastAPI backend for the project management MVP.
 - `app/board_schema.py`
   Pydantic models for the persisted board payload shape.
 - `app/openrouter.py`
-  Minimal OpenRouter client and configuration helpers for AI requests.
+  OpenRouter client, prompt construction helpers, and structured AI response parsing.
+- `app/ai_schema.py`
+  Pydantic models for AI request history, response payloads, and structured model output.
 - `app/default_board.py`
   Backend copy of the default board seed data.
 - `tests/test_app.py`
@@ -44,7 +47,7 @@ This directory contains the FastAPI backend for the project management MVP.
 - `PUT /api/board`
   Replaces the signed-in user's board with a validated payload.
 - `POST /api/ai/chat`
-  Sends one authenticated user message to OpenRouter and returns the assistant reply.
+  Sends board context plus chat history to OpenRouter and returns assistant text with an optional validated full-board update.
 
 ## Persistence notes
 
@@ -53,9 +56,11 @@ This directory contains the FastAPI backend for the project management MVP.
 - The board is stored as one JSON blob per user.
 - The backend currently supports one board per user.
 - The AI route expects `OPENROUTER_API_KEY` in the environment and fails clearly when it is missing.
+- The AI route does not persist board changes yet; it only returns an optional updated board payload for the frontend to apply later.
 
 ## Guidance
 
 - Keep the board contract aligned with the frontend `BoardData` shape.
 - Prefer whole-board reads and writes for the MVP.
+- Keep AI responses structured and validate any returned board before trusting it.
 - Do not add migrations or a more normalized schema unless a later plan step requires it.

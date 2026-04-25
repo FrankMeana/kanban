@@ -19,6 +19,34 @@ describe("KanbanBoard", () => {
     expect(input).toHaveValue("New Name");
   });
 
+  it("renames a card title", async () => {
+    render(<KanbanBoard />);
+    const card = screen.getByTestId("card-card-1");
+    await userEvent.click(within(card).getByRole("button", { name: "Align roadmap themes" }));
+    const input = within(card).getByLabelText("Card title");
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "Roadmap alignment");
+
+    expect(input).toHaveValue("Roadmap alignment");
+  });
+
+  it("renames card details after clicking them", async () => {
+    render(<KanbanBoard />);
+    const card = screen.getByTestId("card-card-1");
+    await userEvent.click(
+      within(card).getByRole("button", {
+        name: /draft quarterly themes with impact statements and metrics/i,
+      })
+    );
+    const input = within(card).getByLabelText("Card details");
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "Updated details");
+
+    expect(input).toHaveValue("Updated details");
+  });
+
   it("adds and removes a card", async () => {
     render(<KanbanBoard />);
     const column = getFirstColumn();
@@ -34,13 +62,31 @@ describe("KanbanBoard", () => {
 
     await userEvent.click(within(column).getByRole("button", { name: /add card/i }));
 
-    expect(within(column).getByText("New card")).toBeInTheDocument();
+    expect(
+      within(column).getByRole("button", { name: "New card" })
+    ).toBeInTheDocument();
 
     const deleteButton = within(column).getByRole("button", {
       name: /delete new card/i,
     });
     await userEvent.click(deleteButton);
 
-    expect(within(column).queryByText("New card")).not.toBeInTheDocument();
+    expect(
+      within(column).queryByRole("button", { name: "New card" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a large empty drop zone when a column has no cards", async () => {
+    render(<KanbanBoard />);
+    const reviewColumn = screen.getByTestId("column-col-review");
+    const deleteButton = within(reviewColumn).getByRole("button", {
+      name: /delete qa micro-interactions/i,
+    });
+
+    await userEvent.click(deleteButton);
+
+    expect(
+      within(reviewColumn).getByText(/drop a card anywhere in this column/i)
+    ).toBeInTheDocument();
   });
 });

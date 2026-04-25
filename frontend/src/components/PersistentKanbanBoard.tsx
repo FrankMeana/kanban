@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  AIChatSidebar,
+  type AIChatSidebarMessage,
+} from "@/components/AIChatSidebar";
 import { KanbanBoard } from "@/components/KanbanBoard";
-import { ApiError, getBoard, putBoard } from "@/lib/api";
-import type { BoardData } from "@/lib/kanban";
+import { ApiError, chatWithAI, getBoard, putBoard } from "@/lib/api";
+import { createId, type BoardData } from "@/lib/kanban";
 
 type PersistentKanbanBoardProps = {
   signedInUser: string;
@@ -23,6 +27,9 @@ export const PersistentKanbanBoard = ({
   const [saveError, setSaveError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [chatMessages, setChatMessages] = useState<AIChatSidebarMessage[]>([]);
+  const [chatError, setChatError] = useState("");
+  const [isSendingChat, setIsSendingChat] = useState(false);
   const isMountedRef = useRef(true);
   const saveQueueRef = useRef(Promise.resolve());
   const pendingSaveCountRef = useRef(0);
@@ -99,6 +106,69 @@ export const PersistentKanbanBoard = ({
     queueSave(nextBoard);
   };
 
+  const handleSendChatMessage = async (message: string) => {
+    if (!board || isSendingChat) {
+      return;
+    }
+
+    setIsSendingChat(true);
+    setChatError("");
+    setChatMessages((prev) => [
+      ...prev,
+      {
+        id: createId("msg"),
+        role: "user",
+        content: message,
+      },
+    ]);
+
+    try {
+      const response = await chatWithAI({
+        message,
+        history: chatMessages.map(({ role, content }) => ({ role, content })),
+        board,
+      });
+
+      if (!isMountedRef.current) {
+        return;
+      }
+
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: createId("msg"),
+          role: "assistant",
+          content: response.reply,
+          boardUpdated: response.board !== null,
+        },
+      ]);
+
+      if (response.board) {
+        setBoard(response.board);
+        queueSave(response.board);
+      }
+    } catch (error) {
+      if (!isMountedRef.current) {
+        return;
+      }
+
+      if (error instanceof ApiError && error.status === 401) {
+        onSessionExpired();
+        return;
+      }
+
+      setChatError(
+        error instanceof Error
+          ? error.message
+          : "Unable to reach the AI assistant right now."
+      );
+    } finally {
+      if (isMountedRef.current) {
+        setIsSendingChat(false);
+      }
+    }
+  };
+
   if (isLoading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[var(--surface)] px-6">
@@ -157,6 +227,14 @@ export const PersistentKanbanBoard = ({
       isLoggingOut={isLoggingOut}
       boardStatusMessage={boardStatusMessage}
       boardStatusTone={saveError ? "error" : "neutral"}
+      sidebar={
+        <AIChatSidebar
+          messages={chatMessages}
+          onSubmit={handleSendChatMessage}
+          isSending={isSendingChat}
+          errorMessage={chatError}
+        />
+      }
     />
   );
 };

@@ -96,7 +96,7 @@ For the MVP:
 
 - the session username is the source of identity
 - the backend ensures a matching `users` row exists
-- the first real username will be `user`
+- the first real username will be `Frank`
 
 This means the `users` table is present now for future compatibility, even though auth is still fake.
 

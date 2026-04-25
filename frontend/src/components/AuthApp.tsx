@@ -5,8 +5,8 @@ import { PersistentKanbanBoard } from "@/components/PersistentKanbanBoard";
 import { getSession, login, logout } from "@/lib/api";
 
 const initialFormState = {
-  username: "user",
-  password: "password",
+  username: "Frank",
+  password: "Harbor!Slate47Mint",
 };
 
 export const AuthApp = () => {
@@ -190,10 +190,13 @@ export const AuthApp = () => {
         <div className="mt-6 rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] px-4 py-4 text-sm text-[var(--gray-text)]">
           <p className="font-semibold text-[var(--navy-dark)]">MVP credentials</p>
           <p className="mt-2">
-            Username: <span className="font-medium text-[var(--primary-blue)]">user</span>
+            Username: <span className="font-medium text-[var(--primary-blue)]">Frank</span>
           </p>
           <p>
-            Password: <span className="font-medium text-[var(--primary-blue)]">password</span>
+            Password:{" "}
+            <span className="font-medium text-[var(--primary-blue)]">
+              Harbor!Slate47Mint
+            </span>
           </p>
         </div>
       </section>

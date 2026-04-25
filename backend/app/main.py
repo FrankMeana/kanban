@@ -7,17 +7,18 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
+from app.ai_schema import AIChatRequest, AIChatResponse, AIUsageResponse
 from app.board_schema import BoardPayload
 from app.db import get_or_create_board, init_db, save_board
 from app.openrouter import (
     OpenRouterConfigError,
     OpenRouterRequestError,
-    ask_openrouter,
+    ask_openrouter_for_board_help,
 )
 
 STATIC_DIR = os.getenv("STATIC_DIR", "static")
-VALID_USERNAME = "user"
-VALID_PASSWORD = "password"
+VALID_USERNAME = "Frank"
+VALID_PASSWORD = "Harbor!Slate47Mint"
 SESSION_USER_KEY = "username"
 
 
@@ -46,22 +47,6 @@ app.add_middleware(
 class LoginRequest(BaseModel):
     username: str
     password: str
-
-
-class AIChatRequest(BaseModel):
-    message: str
-
-
-class AIUsageResponse(BaseModel):
-    prompt_tokens: int
-    completion_tokens: int
-    total_tokens: int
-
-
-class AIChatResponse(BaseModel):
-    reply: str
-    model: str
-    usage: AIUsageResponse | None = None
 
 
 def get_session_payload(request: Request) -> dict[str, str | bool]:
@@ -133,9 +118,15 @@ def put_board(board: BoardPayload, request: Request) -> BoardPayload:
 @app.post("/api/ai/chat", response_model=AIChatResponse)
 def chat_with_ai(payload: AIChatRequest, request: Request) -> AIChatResponse:
     username = require_authenticated_username(request)
+    board = payload.board if payload.board is not None else get_or_create_board(username)
 
     try:
-        completion = ask_openrouter(payload.message, username=username)
+        completion = ask_openrouter_for_board_help(
+            payload.message,
+            username=username,
+            board=board,
+            history=payload.history,
+        )
     except OpenRouterConfigError as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -152,7 +143,8 @@ def chat_with_ai(payload: AIChatRequest, request: Request) -> AIChatResponse:
         usage = AIUsageResponse.model_validate(completion.usage.model_dump())
 
     return AIChatResponse(
-        reply=completion.choices[0].message.content,
+        reply=completion.output.reply,
+        board=completion.output.board,
         model=completion.model,
         usage=usage,
     )
