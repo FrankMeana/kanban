@@ -86,13 +86,13 @@ Success criteria:
 Goal: gate access to the board behind a simple MVP login flow.
 
 Checklist:
-- [ ] Add backend login and logout endpoints using hardcoded credentials.
-- [ ] Add backend session handling with a minimal cookie-based approach.
-- [ ] Add a frontend login screen for unauthenticated users.
-- [ ] Redirect or conditionally render the board only when authenticated.
-- [ ] Add logout UI.
-- [ ] Handle failed login with a simple user-facing error state.
-- [ ] Keep the flow intentionally small and understandable.
+- [x] Add backend login and logout endpoints using hardcoded credentials.
+- [x] Add backend session handling with a minimal cookie-based approach.
+- [x] Add a frontend login screen for unauthenticated users.
+- [x] Redirect or conditionally render the board only when authenticated.
+- [x] Add logout UI.
+- [x] Handle failed login with a simple user-facing error state.
+- [x] Keep the flow intentionally small and understandable.
 
 Tests:
 - Backend tests for successful login, failed login, authenticated access, and logout.

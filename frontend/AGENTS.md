@@ -1,6 +1,6 @@
 # Frontend Guide
 
-This directory contains the existing frontend-only MVP demo for the project management app.
+This directory contains the Next.js frontend for the project management MVP. It is statically exported for backend serving, but it can still be developed and tested locally from this folder.
 
 ## Stack
 
@@ -14,25 +14,31 @@ This directory contains the existing frontend-only MVP demo for the project mana
 
 ## Current behavior
 
-- The app renders a single Kanban board at `/`.
+- The app renders a login screen at `/` until the user is authenticated.
+- The accepted MVP credentials are `user` / `password`.
+- The frontend checks session state through backend auth endpoints.
+- After login, the app renders a single Kanban board at `/`.
 - The board has 5 columns: Backlog, Discovery, In Progress, Review, and Done.
 - Column titles are editable inline.
 - Cards can be added inside any column.
 - Cards can be removed.
 - Cards can be dragged within a column or between columns.
-- All board state is currently client-side only and resets on refresh.
-- There is no authentication, backend integration, persistence, or AI UI yet.
+- Login state persists across refresh through a backend session cookie.
+- Board state is still client-side only and resets on refresh after login.
+- There is no board persistence or AI UI yet.
 
 ## Important files
 
 - `src/app/layout.tsx`
   Loads global styles, Google fonts, and page metadata.
 - `src/app/page.tsx`
-  Renders the `KanbanBoard` component for the home page.
+  Renders the auth-aware app shell for the home page.
 - `src/app/globals.css`
   Defines the color palette and base styling tokens used across the app.
+- `src/components/AuthApp.tsx`
+  Owns session check, login form, login/logout requests, and conditional rendering between the login screen and the board.
 - `src/components/KanbanBoard.tsx`
-  Main client component. Owns in-memory board state, drag handling, column rename, add card, and delete card behavior.
+  Main board component. Owns in-memory board state, drag handling, column rename, add card, delete card behavior, and the signed-in header actions.
 - `src/components/KanbanColumn.tsx`
   Renders a column, inline title editing, sortable card list, and new-card form.
 - `src/components/KanbanCard.tsx`
@@ -77,10 +83,12 @@ This shape should remain the source of truth for backend payload compatibility u
 
 - `src/lib/kanban.test.ts`
   Covers the board utility logic.
+- `src/components/AuthApp.test.tsx`
+  Covers unauthenticated state, successful login, failed login, and logout state transitions.
 - `src/components/KanbanBoard.test.tsx`
   Covers rendering, column renaming, and add/remove card interactions.
 - `tests/kanban.spec.ts`
-  Covers page load, add card, and drag/drop behavior in Playwright.
+  Covers login gating, failed login, refresh persistence, logout, and basic board interactions in Playwright.
 
 Useful commands:
 
@@ -92,5 +100,6 @@ Useful commands:
 
 - Keep the board interactions simple. Do not add extra product features unless required by the current plan step.
 - Preserve the current visual language unless a planned feature requires extending it.
-- When backend integration begins, replace client-only state carefully so existing interactions stay intact.
+- Keep auth checks and board data flow separate. The login gate is already wired to backend auth endpoints, while board state is still local to the UI.
+- When board persistence begins, replace client-only state carefully so existing interactions stay intact.
 - Keep tests close to behavior changes. Do not postpone test updates until later steps.

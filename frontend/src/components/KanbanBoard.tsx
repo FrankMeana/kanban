@@ -15,7 +15,17 @@ import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
 import { createId, initialData, moveCard, type BoardData } from "@/lib/kanban";
 
-export const KanbanBoard = () => {
+type KanbanBoardProps = {
+  signedInUser?: string;
+  onLogout?: () => void;
+  isLoggingOut?: boolean;
+};
+
+export const KanbanBoard = ({
+  signedInUser,
+  onLogout,
+  isLoggingOut = false,
+}: KanbanBoardProps) => {
   const [board, setBoard] = useState<BoardData>(() => initialData);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
 
@@ -111,13 +121,35 @@ export const KanbanBoard = () => {
                 and capture quick notes without getting buried in settings.
               </p>
             </div>
-            <div className="rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] px-5 py-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[var(--gray-text)]">
-                Focus
-              </p>
-              <p className="mt-2 text-lg font-semibold text-[var(--primary-blue)]">
-                One board. Five columns. Zero clutter.
-              </p>
+            <div className="flex flex-col gap-4 sm:items-end">
+              {signedInUser ? (
+                <div className="rounded-2xl border border-[var(--stroke)] bg-white px-5 py-4">
+                  <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[var(--gray-text)]">
+                    Signed In
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-[var(--navy-dark)]">
+                    {signedInUser}
+                  </p>
+                  {onLogout ? (
+                    <button
+                      type="button"
+                      onClick={onLogout}
+                      disabled={isLoggingOut}
+                      className="mt-4 rounded-full border border-[var(--stroke)] px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--secondary-purple)] transition hover:border-[var(--secondary-purple)] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isLoggingOut ? "Signing out..." : "Log out"}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              <div className="rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] px-5 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[var(--gray-text)]">
+                  Focus
+                </p>
+                <p className="mt-2 text-lg font-semibold text-[var(--primary-blue)]">
+                  One board. Five columns. Zero clutter.
+                </p>
+              </div>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-4">

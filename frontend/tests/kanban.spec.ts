@@ -1,13 +1,36 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-test("loads the kanban board", async ({ page }) => {
+const login = async (page: Page, password = "password") => {
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Access your board" })).toBeVisible();
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: /sign in/i }).click();
+};
+
+test("requires login before showing the kanban board", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Access your board" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Kanban Studio" })).not.toBeVisible();
+});
+
+test("rejects invalid credentials", async ({ page }) => {
+  await login(page, "wrong");
+  await expect(page.getByText("Invalid username or password.")).toBeVisible();
+});
+
+test("loads the kanban board after login and keeps the session on refresh", async ({
+  page,
+}) => {
+  await login(page);
   await expect(page.getByRole("heading", { name: "Kanban Studio" })).toBeVisible();
   await expect(page.locator('[data-testid^="column-"]')).toHaveCount(5);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Kanban Studio" })).toBeVisible();
 });
 
 test("adds a card to a column", async ({ page }) => {
-  await page.goto("/");
+  await login(page);
   const firstColumn = page.locator('[data-testid^="column-"]').first();
   await firstColumn.getByRole("button", { name: /add a card/i }).click();
   await firstColumn.getByPlaceholder("Card title").fill("Playwright card");
@@ -17,7 +40,7 @@ test("adds a card to a column", async ({ page }) => {
 });
 
 test("moves a card between columns", async ({ page }) => {
-  await page.goto("/");
+  await login(page);
   const card = page.getByTestId("card-card-1");
   const targetColumn = page.getByTestId("column-col-review");
   const cardBox = await card.boundingBox();
@@ -38,4 +61,10 @@ test("moves a card between columns", async ({ page }) => {
   );
   await page.mouse.up();
   await expect(targetColumn.getByTestId("card-card-1")).toBeVisible();
+});
+
+test("logs out and returns to the login screen", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: /log out/i }).click();
+  await expect(page.getByRole("heading", { name: "Access your board" })).toBeVisible();
 });
