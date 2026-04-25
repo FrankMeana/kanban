@@ -1,42 +1,12 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { KanbanBoard } from "@/components/KanbanBoard";
-
-type SessionPayload = {
-  authenticated: boolean;
-  username?: string;
-};
+import { PersistentKanbanBoard } from "@/components/PersistentKanbanBoard";
+import { getSession, login, logout } from "@/lib/api";
 
 const initialFormState = {
   username: "user",
   password: "password",
-};
-
-const authRequest = async (
-  input: RequestInfo | URL,
-  init?: RequestInit
-): Promise<SessionPayload> => {
-  const response = await fetch(input, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
-    cache: "no-store",
-  });
-
-  const payload = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    const message =
-      payload && typeof payload.detail === "string"
-        ? payload.detail
-        : "Authentication request failed.";
-    throw new Error(message);
-  }
-
-  return payload as SessionPayload;
 };
 
 export const AuthApp = () => {
@@ -53,7 +23,7 @@ export const AuthApp = () => {
 
     const loadSession = async () => {
       try {
-        const payload = await authRequest("/api/auth/session", { method: "GET" });
+        const payload = await getSession();
         if (isCancelled) {
           return;
         }
@@ -73,7 +43,7 @@ export const AuthApp = () => {
       }
     };
 
-    loadSession();
+    void loadSession();
 
     return () => {
       isCancelled = true;
@@ -86,10 +56,7 @@ export const AuthApp = () => {
     setError("");
 
     try {
-      const payload = await authRequest("/api/auth/login", {
-        method: "POST",
-        body: JSON.stringify(formState),
-      });
+      const payload = await login(formState.username, formState.password);
       setSessionUser(payload.username ?? "");
       setStatus("authenticated");
     } catch (requestError) {
@@ -109,9 +76,7 @@ export const AuthApp = () => {
     setError("");
 
     try {
-      await authRequest("/api/auth/logout", {
-        method: "POST",
-      });
+      await logout();
       setSessionUser("");
       setFormState(initialFormState);
       setStatus("unauthenticated");
@@ -142,10 +107,15 @@ export const AuthApp = () => {
 
   if (status === "authenticated") {
     return (
-      <KanbanBoard
+      <PersistentKanbanBoard
         signedInUser={sessionUser}
         onLogout={handleLogout}
         isLoggingOut={isSubmitting}
+        onSessionExpired={() => {
+          setSessionUser("");
+          setStatus("unauthenticated");
+          setError("Your session expired. Please sign in again.");
+        }}
       />
     );
   }

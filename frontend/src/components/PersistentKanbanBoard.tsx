@@ -1,0 +1,162 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { KanbanBoard } from "@/components/KanbanBoard";
+import { ApiError, getBoard, putBoard } from "@/lib/api";
+import type { BoardData } from "@/lib/kanban";
+
+type PersistentKanbanBoardProps = {
+  signedInUser: string;
+  onLogout: () => void;
+  isLoggingOut?: boolean;
+  onSessionExpired: () => void;
+};
+
+export const PersistentKanbanBoard = ({
+  signedInUser,
+  onLogout,
+  isLoggingOut = false,
+  onSessionExpired,
+}: PersistentKanbanBoardProps) => {
+  const [board, setBoard] = useState<BoardData | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const isMountedRef = useRef(true);
+  const saveQueueRef = useRef(Promise.resolve());
+  const pendingSaveCountRef = useRef(0);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const loadPersistedBoard = async () => {
+    setIsLoading(true);
+    setLoadError("");
+
+    try {
+      const nextBoard = await getBoard();
+      if (!isMountedRef.current) {
+        return;
+      }
+      setBoard(nextBoard);
+    } catch (error) {
+      if (!isMountedRef.current) {
+        return;
+      }
+
+      if (error instanceof ApiError && error.status === 401) {
+        onSessionExpired();
+        return;
+      }
+
+      setLoadError("Unable to load your board right now.");
+    } finally {
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    void loadPersistedBoard();
+  }, []);
+
+  const queueSave = (nextBoard: BoardData) => {
+    pendingSaveCountRef.current += 1;
+    setIsSaving(true);
+    setSaveError("");
+
+    const runSave = async () => {
+      try {
+        await putBoard(nextBoard);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          onSessionExpired();
+          return;
+        }
+
+        if (isMountedRef.current) {
+          setSaveError("Unable to save your latest board changes.");
+        }
+      } finally {
+        pendingSaveCountRef.current -= 1;
+        if (isMountedRef.current && pendingSaveCountRef.current === 0) {
+          setIsSaving(false);
+        }
+      }
+    };
+
+    saveQueueRef.current = saveQueueRef.current.then(runSave, runSave);
+  };
+
+  const handleBoardChange = (nextBoard: BoardData) => {
+    setBoard(nextBoard);
+    queueSave(nextBoard);
+  };
+
+  if (isLoading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[var(--surface)] px-6">
+        <div className="rounded-[28px] border border-[var(--stroke)] bg-white px-8 py-10 text-center shadow-[var(--shadow)]">
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[var(--gray-text)]">
+            Board Sync
+          </p>
+          <h1 className="mt-3 font-display text-3xl font-semibold text-[var(--navy-dark)]">
+            Loading board
+          </h1>
+          <p className="mt-3 text-sm text-[var(--gray-text)]">
+            Pulling your latest board from local storage.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!board) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[var(--surface)] px-6">
+        <div className="max-w-md rounded-[28px] border border-[var(--stroke)] bg-white px-8 py-10 text-center shadow-[var(--shadow)]">
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[var(--gray-text)]">
+            Board Sync
+          </p>
+          <h1 className="mt-3 font-display text-3xl font-semibold text-[var(--navy-dark)]">
+            Board unavailable
+          </h1>
+          <p className="mt-3 text-sm text-[var(--gray-text)]">
+            {loadError || "Unable to load your board right now."}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadPersistedBoard()}
+            className="mt-6 rounded-full bg-[var(--secondary-purple)] px-5 py-3 text-sm font-semibold uppercase tracking-[0.18em] text-white transition hover:brightness-110"
+          >
+            Retry
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const boardStatusMessage = saveError
+    ? saveError
+    : isSaving
+      ? "Saving changes..."
+      : "All changes saved";
+
+  return (
+    <KanbanBoard
+      board={board}
+      onBoardChange={handleBoardChange}
+      signedInUser={signedInUser}
+      onLogout={onLogout}
+      isLoggingOut={isLoggingOut}
+      boardStatusMessage={boardStatusMessage}
+      boardStatusTone={saveError ? "error" : "neutral"}
+    />
+  );
+};

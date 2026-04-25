@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AuthApp } from "@/components/AuthApp";
+import { initialData } from "@/lib/kanban";
 
 const mockFetch = vi.fn();
 
@@ -40,7 +41,8 @@ describe("AuthApp", () => {
       .mockImplementationOnce(() => jsonResponse({ authenticated: false }))
       .mockImplementationOnce(() =>
         jsonResponse({ authenticated: true, username: "user" })
-      );
+      )
+      .mockImplementationOnce(() => jsonResponse(initialData));
 
     render(<AuthApp />);
 
@@ -77,6 +79,7 @@ describe("AuthApp", () => {
       .mockImplementationOnce(() =>
         jsonResponse({ authenticated: true, username: "user" })
       )
+      .mockImplementationOnce(() => jsonResponse(initialData))
       .mockImplementationOnce(() => jsonResponse({ authenticated: false }));
 
     render(<AuthApp />);

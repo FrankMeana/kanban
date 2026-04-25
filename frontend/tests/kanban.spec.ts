@@ -1,5 +1,16 @@
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import { initialData } from "../src/lib/kanban";
+
+const resetBoard = async (request: APIRequestContext) => {
+  await request.post("/api/auth/login", {
+    data: { username: "user", password: "password" },
+  });
+  await request.put("/api/board", {
+    data: initialData,
+  });
+  await request.post("/api/auth/logout");
+};
 
 const login = async (page: Page, password = "password") => {
   await page.goto("/");
@@ -19,28 +30,64 @@ test("rejects invalid credentials", async ({ page }) => {
   await expect(page.getByText("Invalid username or password.")).toBeVisible();
 });
 
-test("loads the kanban board after login and keeps the session on refresh", async ({
+test("loads the persisted board after login and keeps the session on refresh", async ({
   page,
+  request,
 }) => {
+  await resetBoard(request);
   await login(page);
   await expect(page.getByRole("heading", { name: "Kanban Studio" })).toBeVisible();
   await expect(page.locator('[data-testid^="column-"]')).toHaveCount(5);
+  await expect(page.getByText("All changes saved")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Kanban Studio" })).toBeVisible();
+  await expect(
+    page.locator('[data-testid^="column-"]').first().getByLabel("Column title")
+  ).toHaveValue("Backlog");
 });
 
-test("adds a card to a column", async ({ page }) => {
+test("persists a renamed column across refresh and re-login", async ({
+  page,
+  request,
+}) => {
+  await resetBoard(request);
   await login(page);
+
+  const firstColumn = page.locator('[data-testid^="column-"]').first();
+  await firstColumn.getByLabel("Column title").fill("Research");
+  await expect(page.getByText("All changes saved")).toBeVisible();
+
+  await page.reload();
+  await expect(
+    page.locator('[data-testid^="column-"]').first().getByLabel("Column title")
+  ).toHaveValue("Research");
+
+  await page.getByRole("button", { name: /log out/i }).click();
+  await login(page);
+  await expect(
+    page.locator('[data-testid^="column-"]').first().getByLabel("Column title")
+  ).toHaveValue("Research");
+});
+
+test("persists a new card after refresh", async ({ page, request }) => {
+  await resetBoard(request);
+  await login(page);
+
   const firstColumn = page.locator('[data-testid^="column-"]').first();
   await firstColumn.getByRole("button", { name: /add a card/i }).click();
-  await firstColumn.getByPlaceholder("Card title").fill("Playwright card");
-  await firstColumn.getByPlaceholder("Details").fill("Added via e2e.");
+  await firstColumn.getByPlaceholder("Card title").fill("Persisted card");
+  await firstColumn.getByPlaceholder("Details").fill("Saved through the API.");
   await firstColumn.getByRole("button", { name: /add card/i }).click();
-  await expect(firstColumn.getByText("Playwright card")).toBeVisible();
+  await expect(page.getByText("All changes saved")).toBeVisible();
+
+  await page.reload();
+  await expect(firstColumn.getByText("Persisted card")).toBeVisible();
 });
 
-test("moves a card between columns", async ({ page }) => {
+test("persists a moved card after refresh", async ({ page, request }) => {
+  await resetBoard(request);
   await login(page);
+
   const card = page.getByTestId("card-card-1");
   const targetColumn = page.getByTestId("column-col-review");
   const cardBox = await card.boundingBox();
@@ -60,10 +107,14 @@ test("moves a card between columns", async ({ page }) => {
     { steps: 12 }
   );
   await page.mouse.up();
-  await expect(targetColumn.getByTestId("card-card-1")).toBeVisible();
+  await expect(page.getByText("All changes saved")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByTestId("column-col-review").getByTestId("card-card-1")).toBeVisible();
 });
 
-test("logs out and returns to the login screen", async ({ page }) => {
+test("logs out and returns to the login screen", async ({ page, request }) => {
+  await resetBoard(request);
   await login(page);
   await page.getByRole("button", { name: /log out/i }).click();
   await expect(page.getByRole("heading", { name: "Access your board" })).toBeVisible();

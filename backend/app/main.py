@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -6,13 +7,22 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
+from app.board_schema import BoardPayload
+from app.db import get_or_create_board, init_db, save_board
 
 STATIC_DIR = os.getenv("STATIC_DIR", "static")
 VALID_USERNAME = "user"
 VALID_PASSWORD = "password"
 SESSION_USER_KEY = "username"
 
-app = FastAPI(title="Project Management MVP")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="Project Management MVP", lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.getenv("SESSION_SECRET", "dev-session-secret"),
@@ -38,6 +48,16 @@ def get_session_payload(request: Request) -> dict[str, str | bool]:
     if not username:
         return {"authenticated": False}
     return {"authenticated": True, "username": username}
+
+
+def require_authenticated_username(request: Request) -> str:
+    username = request.session.get(SESSION_USER_KEY)
+    if not username:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
+    return str(username)
 
 
 @app.get("/api/health")
@@ -75,6 +95,18 @@ def login(payload: LoginRequest, request: Request) -> dict[str, str | bool]:
 def logout(request: Request) -> dict[str, bool]:
     request.session.clear()
     return {"authenticated": False}
+
+
+@app.get("/api/board", response_model=BoardPayload)
+def get_board(request: Request) -> BoardPayload:
+    username = require_authenticated_username(request)
+    return get_or_create_board(username)
+
+
+@app.put("/api/board", response_model=BoardPayload)
+def put_board(board: BoardPayload, request: Request) -> BoardPayload:
+    username = require_authenticated_username(request)
+    return save_board(username, board)
 
 
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="frontend")

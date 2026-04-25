@@ -11,6 +11,20 @@ Assumptions for the MVP:
 - The AI feature can create, edit, and move cards. Column renaming remains a user action unless later expanded.
 - AI chat history can stay out of the database for the MVP unless a later step proves persistence is necessary.
 
+Implementation decisions locked in through Part 7:
+- Session auth uses FastAPI plus Starlette `SessionMiddleware` with a cookie-backed session.
+- The persisted board API contract is whole-board read/write, not per-card CRUD:
+  - `GET /api/board`
+  - `PUT /api/board`
+- Board payloads are validated against the frontend `BoardData` shape before being written.
+- The default SQLite file path is `backend/data/pm.sqlite3`, with `DB_PATH` override support for tests or local experimentation.
+- The backend lazily creates both the `users` row and the default `boards` row when an authenticated user first requests board data.
+- The frontend persistence flow is split cleanly:
+  - `AuthApp` owns auth state
+  - `PersistentKanbanBoard` owns board loading and saving
+  - `KanbanBoard` remains the reusable UI interaction layer
+- Frontend saves are serialized client-side with a simple queued whole-board save model, and the UI surfaces lightweight save status feedback.
+
 ## Part 1: Plan
 
 Goal: turn the high-level outline into an execution-ready plan and document the existing frontend.
@@ -110,12 +124,13 @@ Success criteria:
 Goal: define and document the persistence model before writing CRUD endpoints.
 
 Checklist:
-- [ ] Propose a minimal SQLite schema for users and boards.
-- [ ] Store each user's board as JSON in SQLite.
-- [ ] Document how the JSON payload maps to the frontend board structure.
-- [ ] Document how a new database and default board are created if missing.
-- [ ] Document any migration assumptions for the MVP.
-- [ ] Keep the schema simple enough to support the current plan without over-engineering.
+- [x] Propose a minimal SQLite schema for users and boards.
+- [x] Store each user's board as JSON in SQLite.
+- [x] Document how the JSON payload maps to the frontend board structure.
+- [x] Document how a new database and default board are created if missing.
+- [x] Document any migration assumptions for the MVP.
+- [x] Keep the schema simple enough to support the current plan without over-engineering.
+- [x] Get user sign-off on the database approach before starting Part 6.
 
 Tests:
 - Manual schema review.
@@ -132,13 +147,13 @@ Success criteria:
 Goal: make the board readable and writable through backend APIs backed by SQLite.
 
 Checklist:
-- [ ] Add database initialization on app startup or first access.
-- [ ] Create the SQLite database automatically if it does not exist.
-- [ ] Add an authenticated endpoint to fetch the signed-in user's board.
-- [ ] Add an authenticated endpoint to replace or update the signed-in user's board.
-- [ ] Seed a default board for a user that has no saved board yet.
-- [ ] Validate incoming board payloads with clear schemas.
-- [ ] Keep API contracts aligned with the frontend board model.
+- [x] Add database initialization on app startup or first access.
+- [x] Create the SQLite database automatically if it does not exist.
+- [x] Add an authenticated endpoint to fetch the signed-in user's board.
+- [x] Add an authenticated endpoint to replace or update the signed-in user's board.
+- [x] Seed a default board for a user that has no saved board yet.
+- [x] Validate incoming board payloads with clear schemas.
+- [x] Keep API contracts aligned with the frontend board model.
 
 Tests:
 - Backend unit tests for database initialization and default board creation.
@@ -156,12 +171,12 @@ Success criteria:
 Goal: switch the demo from in-memory state to real persisted state through the API.
 
 Checklist:
-- [ ] Add a frontend data layer for loading the board from the backend.
-- [ ] Save column renames, card creation, card deletion, and card moves through the API.
-- [ ] Handle initial loading and error states simply.
-- [ ] Keep the UI responsive while persisting changes.
-- [ ] Ensure refreshing the page shows the saved board.
-- [ ] Ensure logging out and back in restores the saved board for that user.
+- [x] Add a frontend data layer for loading the board from the backend.
+- [x] Save column renames, card creation, card deletion, and card moves through the API.
+- [x] Handle initial loading and error states simply.
+- [x] Keep the UI responsive while persisting changes.
+- [x] Ensure refreshing the page shows the saved board.
+- [x] Ensure logging out and back in restores the saved board for that user.
 
 Tests:
 - Frontend unit tests for data loading and save flows where practical.

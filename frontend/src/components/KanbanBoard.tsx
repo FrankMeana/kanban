@@ -16,18 +16,28 @@ import { KanbanCardPreview } from "@/components/KanbanCardPreview";
 import { createId, initialData, moveCard, type BoardData } from "@/lib/kanban";
 
 type KanbanBoardProps = {
+  board?: BoardData;
+  onBoardChange?: (board: BoardData) => void;
   signedInUser?: string;
   onLogout?: () => void;
   isLoggingOut?: boolean;
+  boardStatusMessage?: string;
+  boardStatusTone?: "neutral" | "error";
 };
 
 export const KanbanBoard = ({
+  board: controlledBoard,
+  onBoardChange,
   signedInUser,
   onLogout,
   isLoggingOut = false,
+  boardStatusMessage,
+  boardStatusTone = "neutral",
 }: KanbanBoardProps) => {
-  const [board, setBoard] = useState<BoardData>(() => initialData);
+  const [internalBoard, setInternalBoard] = useState<BoardData>(() => initialData);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+
+  const board = controlledBoard ?? internalBoard;
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -36,6 +46,16 @@ export const KanbanBoard = ({
   );
 
   const cardsById = useMemo(() => board.cards, [board.cards]);
+
+  const updateBoard = (updater: (current: BoardData) => BoardData) => {
+    const nextBoard = updater(board);
+
+    if (controlledBoard === undefined) {
+      setInternalBoard(nextBoard);
+    }
+
+    onBoardChange?.(nextBoard);
+  };
 
   const handleDragStart = (event: DragStartEvent) => {
     setActiveCardId(event.active.id as string);
@@ -49,14 +69,14 @@ export const KanbanBoard = ({
       return;
     }
 
-    setBoard((prev) => ({
+    updateBoard((prev) => ({
       ...prev,
       columns: moveCard(prev.columns, active.id as string, over.id as string),
     }));
   };
 
   const handleRenameColumn = (columnId: string, title: string) => {
-    setBoard((prev) => ({
+    updateBoard((prev) => ({
       ...prev,
       columns: prev.columns.map((column) =>
         column.id === columnId ? { ...column, title } : column
@@ -66,7 +86,7 @@ export const KanbanBoard = ({
 
   const handleAddCard = (columnId: string, title: string, details: string) => {
     const id = createId("card");
-    setBoard((prev) => ({
+    updateBoard((prev) => ({
       ...prev,
       cards: {
         ...prev.cards,
@@ -81,22 +101,20 @@ export const KanbanBoard = ({
   };
 
   const handleDeleteCard = (columnId: string, cardId: string) => {
-    setBoard((prev) => {
-      return {
-        ...prev,
-        cards: Object.fromEntries(
-          Object.entries(prev.cards).filter(([id]) => id !== cardId)
-        ),
-        columns: prev.columns.map((column) =>
-          column.id === columnId
-            ? {
-                ...column,
-                cardIds: column.cardIds.filter((id) => id !== cardId),
-              }
-            : column
-        ),
-      };
-    });
+    updateBoard((prev) => ({
+      ...prev,
+      cards: Object.fromEntries(
+        Object.entries(prev.cards).filter(([id]) => id !== cardId)
+      ),
+      columns: prev.columns.map((column) =>
+        column.id === columnId
+          ? {
+              ...column,
+              cardIds: column.cardIds.filter((id) => id !== cardId),
+            }
+          : column
+      ),
+    }));
   };
 
   const activeCard = activeCardId ? cardsById[activeCardId] : null;
@@ -149,6 +167,17 @@ export const KanbanBoard = ({
                 <p className="mt-2 text-lg font-semibold text-[var(--primary-blue)]">
                   One board. Five columns. Zero clutter.
                 </p>
+                {boardStatusMessage ? (
+                  <p
+                    className={`mt-3 text-sm ${
+                      boardStatusTone === "error"
+                        ? "text-[var(--secondary-purple)]"
+                        : "text-[var(--gray-text)]"
+                    }`}
+                  >
+                    {boardStatusMessage}
+                  </p>
+                ) : null}
               </div>
             </div>
           </div>
