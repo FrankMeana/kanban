@@ -1,0 +1,18 @@
+[project]
+name = "pm-backend"
+version = "0.1.0"
+description = "FastAPI backend for the project management MVP"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+]
+
+[dependency-groups]
+dev = [
+    "httpx",
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

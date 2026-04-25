@@ -1,0 +1,8 @@
+$ErrorActionPreference = "Stop"
+
+$root = Split-Path -Parent $PSScriptRoot
+
+docker compose `
+  --project-directory $root `
+  -f (Join-Path $root "docker-compose.yml") `
+  up --build -d
