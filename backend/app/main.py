@@ -17,8 +17,9 @@ from app.openrouter import (
 )
 
 STATIC_DIR = os.getenv("STATIC_DIR", "static")
-VALID_USERNAME = "Frank"
-VALID_PASSWORD = "Harbor!Slate47Mint"
+VALID_USERNAME = os.environ.get("APP_USERNAME", "Frank")
+VALID_PASSWORD = os.environ["APP_PASSWORD"]
+SESSION_SECRET = os.environ["SESSION_SECRET"]
 SESSION_USER_KEY = "username"
 
 
@@ -31,8 +32,8 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Project Management MVP", lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("SESSION_SECRET", "dev-session-secret"),
-    same_site="lax",
+    secret_key=SESSION_SECRET,
+    same_site="strict",
     https_only=False,
 )
 app.add_middleware(

@@ -1,26 +1,26 @@
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class CardPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: str
-    title: str
-    details: str
+    id: str = Field(min_length=1, max_length=100)
+    title: str = Field(max_length=200)
+    details: str = Field(max_length=2000)
 
 
 class ColumnPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: str
-    title: str
+    id: str = Field(min_length=1, max_length=100)
+    title: str = Field(max_length=100)
     cardIds: list[str]
 
 
 class BoardPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    columns: list[ColumnPayload]
+    columns: list[ColumnPayload] = Field(min_length=1)
     cards: dict[str, CardPayload]
 
     @model_validator(mode="after")

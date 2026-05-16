@@ -125,7 +125,9 @@ export const PersistentKanbanBoard = ({
     try {
       const response = await chatWithAI({
         message,
-        history: chatMessages.map(({ role, content }) => ({ role, content })),
+        history: chatMessages
+          .slice(-10)
+          .map(({ role, content }) => ({ role, content })),
         board,
       });
 
@@ -180,7 +182,7 @@ export const PersistentKanbanBoard = ({
             Loading board
           </h1>
           <p className="mt-3 text-sm text-[var(--gray-text)]">
-            Pulling your latest board from local storage.
+            Fetching your board from the server.
           </p>
         </div>
       </main>

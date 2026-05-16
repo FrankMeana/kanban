@@ -1,17 +1,32 @@
+import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { KanbanBoard } from "@/components/KanbanBoard";
+import { initialData, type BoardData } from "@/lib/kanban";
 
 const getFirstColumn = () => screen.getAllByTestId(/column-/i)[0];
 
+const ControlledKanbanBoard = ({ initial = initialData }: { initial?: BoardData }) => {
+  const [board, setBoard] = useState<BoardData>(initial);
+  return <KanbanBoard board={board} onBoardChange={setBoard} />;
+};
+
 describe("KanbanBoard", () => {
+  beforeEach(() => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("renders five columns", () => {
-    render(<KanbanBoard />);
+    render(<ControlledKanbanBoard />);
     expect(screen.getAllByTestId(/column-/i)).toHaveLength(5);
   });
 
   it("renames a column", async () => {
-    render(<KanbanBoard />);
+    render(<ControlledKanbanBoard />);
     const column = getFirstColumn();
     const input = within(column).getByLabelText("Column title");
     await userEvent.clear(input);
@@ -20,7 +35,7 @@ describe("KanbanBoard", () => {
   });
 
   it("renames a card title", async () => {
-    render(<KanbanBoard />);
+    render(<ControlledKanbanBoard />);
     const card = screen.getByTestId("card-card-1");
     await userEvent.click(within(card).getByRole("button", { name: "Align roadmap themes" }));
     const input = within(card).getByLabelText("Card title");
@@ -32,7 +47,7 @@ describe("KanbanBoard", () => {
   });
 
   it("renames card details after clicking them", async () => {
-    render(<KanbanBoard />);
+    render(<ControlledKanbanBoard />);
     const card = screen.getByTestId("card-card-1");
     await userEvent.click(
       within(card).getByRole("button", {
@@ -48,7 +63,7 @@ describe("KanbanBoard", () => {
   });
 
   it("adds and removes a card", async () => {
-    render(<KanbanBoard />);
+    render(<ControlledKanbanBoard />);
     const column = getFirstColumn();
     const addButton = within(column).getByRole("button", {
       name: /add a card/i,
@@ -71,13 +86,32 @@ describe("KanbanBoard", () => {
     });
     await userEvent.click(deleteButton);
 
+    expect(window.confirm).toHaveBeenCalledWith(
+      expect.stringContaining("New card")
+    );
     expect(
       within(column).queryByRole("button", { name: "New card" })
     ).not.toBeInTheDocument();
   });
 
+  it("does not delete a card when confirmation is declined", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<ControlledKanbanBoard />);
+    const card = screen.getByTestId("card-card-1");
+    const deleteButton = within(card).getByRole("button", {
+      name: /delete align roadmap themes/i,
+    });
+
+    await userEvent.click(deleteButton);
+
+    expect(card).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Align roadmap themes" })
+    ).toBeInTheDocument();
+  });
+
   it("shows a large empty drop zone when a column has no cards", async () => {
-    render(<KanbanBoard />);
+    render(<ControlledKanbanBoard />);
     const reviewColumn = screen.getByTestId("column-col-review");
     const deleteButton = within(reviewColumn).getByRole("button", {
       name: /delete qa micro-interactions/i,

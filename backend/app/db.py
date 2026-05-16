@@ -62,7 +62,6 @@ def get_or_create_user_id(connection: sqlite3.Connection, username: str) -> int:
 
 
 def get_or_create_board(username: str) -> BoardPayload:
-    init_db()
     with get_connection() as connection:
         user_id = get_or_create_user_id(connection, username)
         row = connection.execute(
@@ -83,7 +82,6 @@ def get_or_create_board(username: str) -> BoardPayload:
 
 
 def save_board(username: str, board: BoardPayload) -> BoardPayload:
-    init_db()
     with get_connection() as connection:
         user_id = get_or_create_user_id(connection, username)
         board_json = json.dumps(board.model_dump(mode="json"))

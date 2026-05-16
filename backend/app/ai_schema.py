@@ -2,14 +2,37 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.board_schema import BoardPayload
+from app.board_schema import BoardPayload, CardPayload, ColumnPayload
+
+
+class AIBoardDraftColumn(BaseModel):
+    """Relaxed column for AI response parsing. Same fields as ColumnPayload
+    but with no length constraints, since enforce_column_structure rebases
+    onto the original board's column metadata anyway."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    title: str
+    cardIds: list[str] = Field(default_factory=list)
+
+
+class AIBoardDraft(BaseModel):
+    """Relaxed board for AI response parsing. Skips the integrity checks of
+    BoardPayload because enforce_column_structure will produce a strict
+    BoardPayload from this draft."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    columns: list[AIBoardDraftColumn] = Field(default_factory=list)
+    cards: dict[str, CardPayload] = Field(default_factory=dict)
 
 
 class AIConversationMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1)
+    content: str = Field(min_length=1, max_length=4000)
 
     @field_validator("content")
     @classmethod
@@ -23,8 +46,8 @@ class AIConversationMessage(BaseModel):
 class AIChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    message: str = Field(min_length=1)
-    history: list[AIConversationMessage] = Field(default_factory=list)
+    message: str = Field(min_length=1, max_length=4000)
+    history: list[AIConversationMessage] = Field(default_factory=list, max_length=50)
     board: BoardPayload | None = None
 
     @field_validator("message")
@@ -57,7 +80,7 @@ class AIModelOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reply: str = Field(min_length=1)
-    board: BoardPayload | None = None
+    board: AIBoardDraft | None = None
 
     @field_validator("reply")
     @classmethod
@@ -72,7 +95,7 @@ class AIModelOutputCandidate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reply: str | None = None
-    board: BoardPayload | None = None
+    board: AIBoardDraft | None = None
 
     @field_validator("reply")
     @classmethod

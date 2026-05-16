@@ -15,11 +15,11 @@ import {
 } from "@dnd-kit/core";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
-import { createId, initialData, moveCard, type BoardData } from "@/lib/kanban";
+import { createId, moveCard, type BoardData } from "@/lib/kanban";
 
 type KanbanBoardProps = {
-  board?: BoardData;
-  onBoardChange?: (board: BoardData) => void;
+  board: BoardData;
+  onBoardChange: (board: BoardData) => void;
   signedInUser?: string;
   onLogout?: () => void;
   isLoggingOut?: boolean;
@@ -38,7 +38,7 @@ const kanbanCollisionDetection: CollisionDetection = (args) => {
 };
 
 export const KanbanBoard = ({
-  board: controlledBoard,
+  board,
   onBoardChange,
   signedInUser,
   onLogout,
@@ -47,10 +47,7 @@ export const KanbanBoard = ({
   boardStatusTone = "neutral",
   sidebar,
 }: KanbanBoardProps) => {
-  const [internalBoard, setInternalBoard] = useState<BoardData>(() => initialData);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
-
-  const board = controlledBoard ?? internalBoard;
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -61,13 +58,7 @@ export const KanbanBoard = ({
   const cardsById = useMemo(() => board.cards, [board.cards]);
 
   const updateBoard = (updater: (current: BoardData) => BoardData) => {
-    const nextBoard = updater(board);
-
-    if (controlledBoard === undefined) {
-      setInternalBoard(nextBoard);
-    }
-
-    onBoardChange?.(nextBoard);
+    onBoardChange(updater(board));
   };
 
   const handleDragStart = (event: DragStartEvent) => {

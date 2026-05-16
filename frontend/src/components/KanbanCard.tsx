@@ -96,7 +96,12 @@ export const KanbanCard = ({
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();
-            onDelete(card.id);
+            const confirmed = window.confirm(
+              `Delete "${card.title}"? This cannot be undone.`
+            );
+            if (confirmed) {
+              onDelete(card.id);
+            }
           }}
           className="rounded-full border border-transparent p-2 text-[var(--gray-text)] transition hover:border-[var(--stroke)] hover:text-[var(--secondary-purple)]"
           aria-label={`Delete ${card.title}`}

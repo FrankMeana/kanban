@@ -1,11 +1,17 @@
 import json
 import os
+import time
 
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from app.ai_schema import AIConversationMessage, AIModelOutput, AIModelOutputCandidate
-from app.board_schema import BoardPayload
+from app.ai_schema import (
+    AIBoardDraft,
+    AIConversationMessage,
+    AIModelOutput,
+    AIModelOutputCandidate,
+)
+from app.board_schema import BoardPayload, CardPayload, ColumnPayload
 
 
 DEFAULT_OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -13,22 +19,38 @@ DEFAULT_OPENROUTER_MODEL = "openai/gpt-oss-120b:free"
 DEFAULT_OPENROUTER_APP_NAME = "Project Management MVP"
 DEFAULT_OPENROUTER_APP_URL = "http://localhost:8000"
 AI_RESPONSE_SCHEMA_NAME = "kanban_ai_response"
+TRANSIENT_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+MAX_TRANSIENT_RETRIES = 2
+TRANSIENT_BACKOFF_SECONDS = 0.25
 AI_SYSTEM_PROMPT = """
 You are the AI assistant for a simple project management Kanban board.
 
-You may:
+You MAY:
 - answer the user's question without changing the board
-- create cards
-- edit cards
-- move cards between columns
+- create new cards (with a new unique id) inside an existing column
+- edit a card's title or details
+- move a card to another column, or reorder cards within a column
+- delete one or more cards
 
-You must not rename columns.
+You MUST NOT:
+- rename, add, remove, or reorder columns
+- change any column id
+- change any card's id
 
 When the board should not change, return null for the "board" field.
+
 When the board should change, return the full updated board object.
-Preserve existing ids and unrelated cards unless the user asked to change them.
-Every card id must be unique and must appear in exactly one column cardIds list.
+The returned board MUST contain the exact same columns as the input: same column
+ids, same titles, in the same order. Only the cardIds arrays inside each column
+and the cards object may change. If the user asks for something that would
+require changing the column structure (renaming, adding, removing, reordering),
+refuse politely in the reply and return null for "board".
+
+Every card id must be unique and must appear in exactly one column's cardIds list.
 If you create a new card, give it a new unique id that does not already exist.
+If the user asks to delete cards, remove them from both the cards object and the
+cardIds lists.
+
 Keep the assistant reply concise and helpful.
 """.strip()
 
@@ -64,9 +86,17 @@ class OpenRouterResponse(BaseModel):
     usage: OpenRouterUsage | None = None
 
 
+class AISanitizedOutput(BaseModel):
+    """Final AI response after enforce_column_structure has rebased the board
+    onto the original column structure. board is a strict BoardPayload here."""
+
+    reply: str
+    board: BoardPayload | None = None
+
+
 class OpenRouterAIResult(BaseModel):
     model: str
-    output: AIModelOutput
+    output: AISanitizedOutput
     usage: OpenRouterUsage | None = None
 
 
@@ -139,12 +169,7 @@ def build_ai_response_format() -> dict[str, object]:
     }
 
 
-def send_openrouter_request(request_body: dict[str, object]) -> OpenRouterResponse:
-    request_body = {
-        **request_body,
-        "model": request_body.get("model", get_openrouter_model()),
-    }
-
+def _do_send_openrouter_request(request_body: dict[str, object]) -> OpenRouterResponse:
     try:
         with httpx.Client(timeout=30.0) as client:
             response = client.post(
@@ -177,6 +202,30 @@ def send_openrouter_request(request_body: dict[str, object]) -> OpenRouterRespon
         raise OpenRouterRequestError("OpenRouter returned an empty assistant message.")
 
     return completion
+
+
+def is_transient_error(exc: OpenRouterRequestError) -> bool:
+    return exc.status_code is not None and exc.status_code in TRANSIENT_STATUS_CODES
+
+
+def send_openrouter_request(request_body: dict[str, object]) -> OpenRouterResponse:
+    request_body = {
+        **request_body,
+        "model": request_body.get("model", get_openrouter_model()),
+    }
+
+    last_exception: OpenRouterRequestError | None = None
+    for attempt in range(MAX_TRANSIENT_RETRIES + 1):
+        try:
+            return _do_send_openrouter_request(request_body)
+        except OpenRouterRequestError as exc:
+            last_exception = exc
+            if not is_transient_error(exc) or attempt >= MAX_TRANSIENT_RETRIES:
+                raise
+            time.sleep(TRANSIENT_BACKOFF_SECONDS * (2 ** attempt))
+
+    assert last_exception is not None
+    raise last_exception
 
 
 def should_retry_without_strict_schema(exc: OpenRouterRequestError) -> bool:
@@ -215,6 +264,53 @@ def parse_ai_output(content: str) -> AIModelOutput:
         return AIModelOutput(reply=fallback_reply, board=candidate.board)
 
 
+def enforce_column_structure(
+    ai_board: AIBoardDraft, original: BoardPayload
+) -> BoardPayload:
+    """
+    Force the AI's board onto the original column structure: same column ids,
+    titles, and order. The AI may only redistribute cards across existing
+    columns and add/edit/remove cards. Any column the AI tried to add, remove,
+    rename, or reorder is silently reverted. Any card the AI placed in a
+    non-existent column, or referenced without supplying card data, is dropped.
+    Card data is rebuilt with id == key to keep BoardPayload's validator happy.
+    """
+    valid_column_ids = {col.id for col in original.columns}
+    valid_card_ids = set(ai_board.cards.keys())
+
+    placed: set[str] = set()
+    cardids_by_column: dict[str, list[str]] = {}
+    for col in ai_board.columns:
+        if col.id not in valid_column_ids:
+            continue
+        unique: list[str] = []
+        for card_id in col.cardIds:
+            if card_id in valid_card_ids and card_id not in placed:
+                unique.append(card_id)
+                placed.add(card_id)
+        cardids_by_column[col.id] = unique
+
+    new_columns = [
+        ColumnPayload(
+            id=col.id,
+            title=col.title,
+            cardIds=cardids_by_column.get(col.id, []),
+        )
+        for col in original.columns
+    ]
+
+    filtered_cards = {
+        cid: CardPayload(
+            id=cid,
+            title=ai_board.cards[cid].title,
+            details=ai_board.cards[cid].details,
+        )
+        for cid in placed
+    }
+
+    return BoardPayload(columns=new_columns, cards=filtered_cards)
+
+
 def ask_openrouter_for_board_help(
     message: str,
     username: str,
@@ -247,10 +343,15 @@ def ask_openrouter_for_board_help(
             }
         )
 
-    output = parse_ai_output(completion.choices[0].message.content)
+    parsed = parse_ai_output(completion.choices[0].message.content)
+    sanitized_board = (
+        enforce_column_structure(parsed.board, original=board)
+        if parsed.board is not None
+        else None
+    )
 
     return OpenRouterAIResult(
         model=completion.model,
-        output=output,
+        output=AISanitizedOutput(reply=parsed.reply, board=sanitized_board),
         usage=completion.usage,
     )

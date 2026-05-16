@@ -47,6 +47,8 @@ describe("AuthApp", () => {
     render(<AuthApp />);
 
     await screen.findByRole("heading", { name: /access your board/i });
+    await userEvent.type(screen.getByLabelText(/username/i), "Frank");
+    await userEvent.type(screen.getByLabelText(/password/i), "Harbor!Slate47Mint");
     await userEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
 
     expect(
@@ -65,7 +67,7 @@ describe("AuthApp", () => {
     render(<AuthApp />);
 
     await screen.findByRole("heading", { name: /access your board/i });
-    await userEvent.clear(screen.getByLabelText(/password/i));
+    await userEvent.type(screen.getByLabelText(/username/i), "Frank");
     await userEvent.type(screen.getByLabelText(/password/i), "wrong");
     await userEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
 

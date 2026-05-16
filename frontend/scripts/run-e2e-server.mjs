@@ -70,7 +70,12 @@ try {
     ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "3000"],
     {
       cwd: backendDir,
-      env: { ...process.env, STATIC_DIR: staticDir },
+      env: {
+        ...process.env,
+        STATIC_DIR: staticDir,
+        SESSION_SECRET: process.env.SESSION_SECRET ?? "e2e-session-secret",
+        APP_PASSWORD: process.env.APP_PASSWORD ?? "Harbor!Slate47Mint",
+      },
       stdio: "inherit",
     }
   );

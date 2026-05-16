@@ -183,6 +183,31 @@ def test_put_board_rejects_unknown_card_reference(tmp_path: Path, monkeypatch) -
     assert response.status_code == 422
 
 
+def test_put_board_rejects_oversized_card_title(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
+
+    with TestClient(app) as client:
+        client.post("/api/auth/login", json={"username": "Frank", "password": "Harbor!Slate47Mint"})
+        board = client.get("/api/board").json()
+        board["cards"]["card-1"]["title"] = "x" * 201
+        response = client.put("/api/board", json=board)
+
+    assert response.status_code == 422
+
+
+def test_ai_chat_rejects_oversized_message(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
+
+    with TestClient(app) as client:
+        client.post("/api/auth/login", json={"username": "Frank", "password": "Harbor!Slate47Mint"})
+        response = client.post(
+            "/api/ai/chat",
+            json={"message": "x" * 4001},
+        )
+
+    assert response.status_code == 422
+
+
 def test_ai_chat_requires_authentication(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
 
@@ -277,7 +302,7 @@ def test_ai_chat_includes_board_history_and_structured_output_request(
     assert request_json["response_format"]["json_schema"]["strict"] is True
     messages = request_json["messages"]
     assert messages[0]["role"] == "system"
-    assert "must not rename columns" in messages[0]["content"]
+    assert "rename, add, remove, or reorder columns" in messages[0]["content"]
     assert messages[1] == {"role": "user", "content": "Help me review this board."}
     assert messages[2] == {
         "role": "assistant",
@@ -554,7 +579,15 @@ def test_ai_chat_repairs_missing_reply_when_board_update_is_present(
     assert payload["board"]["columns"][4]["cardIds"][-1] == "card-1"
 
 
-def test_ai_chat_rejects_invalid_ai_output(tmp_path: Path, monkeypatch) -> None:
+def test_ai_chat_sanitizes_orphan_card_references_from_ai(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """
+    When the AI returns a board referencing a card id that has no card data,
+    enforce_column_structure silently drops the orphan reference instead of
+    failing the request. Combined with the column structure being rebuilt
+    from the original, this keeps the app usable even on malformed AI output.
+    """
     monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-api-key")
 
@@ -599,12 +632,16 @@ def test_ai_chat_rejects_invalid_ai_output(tmp_path: Path, monkeypatch) -> None:
 
     with TestClient(app) as client:
         client.post("/api/auth/login", json={"username": "Frank", "password": "Harbor!Slate47Mint"})
+        original_board = client.get("/api/board").json()
         response = client.post("/api/ai/chat", json={"message": "Do something."})
 
-    assert response.status_code == 502
-    assert response.json() == {
-        "detail": "OpenRouter returned an unexpected structured response payload."
-    }
+    assert response.status_code == 200
+    returned_board = response.json()["board"]
+    assert [c["id"] for c in returned_board["columns"]] == [
+        c["id"] for c in original_board["columns"]
+    ]
+    assert all("card-missing" not in c["cardIds"] for c in returned_board["columns"])
+    assert "card-missing" not in returned_board["cards"]
 
 
 def test_ai_chat_returns_clear_error_when_api_key_is_missing(
@@ -619,4 +656,207 @@ def test_ai_chat_returns_clear_error_when_api_key_is_missing(
 
     assert response.status_code == 500
     assert response.json() == {"detail": "OPENROUTER_API_KEY is not configured."}
+
+
+def test_ai_chat_retries_on_transient_5xx_error(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-api-key")
+    monkeypatch.setattr("app.openrouter.TRANSIENT_BACKOFF_SECONDS", 0)
+
+    original_post = httpx.Client.post
+    call_count = {"n": 0}
+
+    def fake_post(self: httpx.Client, url: str, *args, **kwargs) -> httpx.Response:
+        if url != "https://openrouter.ai/api/v1/chat/completions":
+            return original_post(self, url, *args, **kwargs)
+
+        call_count["n"] += 1
+        request = httpx.Request("POST", url)
+
+        if call_count["n"] == 1:
+            return httpx.Response(503, request=request, text="Service Unavailable")
+
+        return httpx.Response(
+            200,
+            request=request,
+            json={
+                "model": "openai/gpt-oss-120b:free",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": '{"reply":"All good.","board":null}',
+                        }
+                    }
+                ],
+            },
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+
+    with TestClient(app) as client:
+        client.post("/api/auth/login", json={"username": "Frank", "password": "Harbor!Slate47Mint"})
+        response = client.post("/api/ai/chat", json={"message": "Status?"})
+
+    assert response.status_code == 200
+    assert response.json()["reply"] == "All good."
+    assert call_count["n"] == 2
+
+
+def test_ai_chat_clears_all_cards_but_preserves_columns(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """
+    Reproduces the user-reported bug: asking the AI to 'delete all rows' caused
+    it to return `columns: []` which wiped the board structure. The server-side
+    enforce_column_structure guard must rebuild the columns from the original
+    board so the app remains usable.
+    """
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-api-key")
+
+    original_post = httpx.Client.post
+
+    def fake_post(self: httpx.Client, url: str, *args, **kwargs) -> httpx.Response:
+        if url != "https://openrouter.ai/api/v1/chat/completions":
+            return original_post(self, url, *args, **kwargs)
+
+        request = httpx.Request("POST", url)
+        return httpx.Response(
+            200,
+            request=request,
+            json={
+                "model": "openai/gpt-oss-120b:free",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(
+                                {
+                                    "reply": "Cleared all cards.",
+                                    "board": {"columns": [], "cards": {}},
+                                }
+                            ),
+                        }
+                    }
+                ],
+            },
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+
+    with TestClient(app) as client:
+        client.post("/api/auth/login", json={"username": "Frank", "password": "Harbor!Slate47Mint"})
+        original_board = client.get("/api/board").json()
+        response = client.post("/api/ai/chat", json={"message": "Delete all rows."})
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["reply"] == "Cleared all cards."
+    assert payload["board"] is not None
+
+    returned_board = payload["board"]
+    assert [c["id"] for c in returned_board["columns"]] == [
+        c["id"] for c in original_board["columns"]
+    ]
+    assert [c["title"] for c in returned_board["columns"]] == [
+        c["title"] for c in original_board["columns"]
+    ]
+    assert all(c["cardIds"] == [] for c in returned_board["columns"])
+    assert returned_board["cards"] == {}
+
+
+def test_ai_chat_preserves_column_titles_when_ai_tries_to_rename(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-api-key")
+
+    original_post = httpx.Client.post
+
+    def fake_post(self: httpx.Client, url: str, *args, **kwargs) -> httpx.Response:
+        if url != "https://openrouter.ai/api/v1/chat/completions":
+            return original_post(self, url, *args, **kwargs)
+
+        request = httpx.Request("POST", url)
+        return httpx.Response(
+            200,
+            request=request,
+            json={
+                "model": "openai/gpt-oss-120b:free",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(
+                                {
+                                    "reply": "Renamed for you.",
+                                    "board": {
+                                        "columns": [
+                                            {"id": "col-backlog", "title": "HACKED", "cardIds": []},
+                                            {"id": "col-discovery", "title": "HACKED", "cardIds": []},
+                                            {"id": "col-progress", "title": "HACKED", "cardIds": []},
+                                            {"id": "col-review", "title": "HACKED", "cardIds": []},
+                                            {"id": "col-done", "title": "HACKED", "cardIds": []},
+                                        ],
+                                        "cards": {},
+                                    },
+                                }
+                            ),
+                        }
+                    }
+                ],
+            },
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+
+    with TestClient(app) as client:
+        client.post("/api/auth/login", json={"username": "Frank", "password": "Harbor!Slate47Mint"})
+        original_board = client.get("/api/board").json()
+        response = client.post("/api/ai/chat", json={"message": "Rename all the columns."})
+
+    assert response.status_code == 200
+    returned_board = response.json()["board"]
+    assert [c["title"] for c in returned_board["columns"]] == [
+        c["title"] for c in original_board["columns"]
+    ]
+    assert "HACKED" not in {c["title"] for c in returned_board["columns"]}
+
+
+def test_put_board_rejects_empty_columns_list(tmp_path: Path, monkeypatch) -> None:
+    """Schema-level safety net: a board with zero columns is never acceptable."""
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
+
+    with TestClient(app) as client:
+        client.post("/api/auth/login", json={"username": "Frank", "password": "Harbor!Slate47Mint"})
+        response = client.put("/api/board", json={"columns": [], "cards": {}})
+
+    assert response.status_code == 422
+
+
+def test_ai_chat_does_not_retry_on_non_transient_error(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "pm.sqlite3"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-api-key")
+    monkeypatch.setattr("app.openrouter.TRANSIENT_BACKOFF_SECONDS", 0)
+
+    original_post = httpx.Client.post
+    call_count = {"n": 0}
+
+    def fake_post(self: httpx.Client, url: str, *args, **kwargs) -> httpx.Response:
+        if url != "https://openrouter.ai/api/v1/chat/completions":
+            return original_post(self, url, *args, **kwargs)
+
+        call_count["n"] += 1
+        request = httpx.Request("POST", url)
+        return httpx.Response(401, request=request, text="Unauthorized")
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+
+    with TestClient(app) as client:
+        client.post("/api/auth/login", json={"username": "Frank", "password": "Harbor!Slate47Mint"})
+        response = client.post("/api/ai/chat", json={"message": "Status?"})
+
+    assert response.status_code == 502
+    assert call_count["n"] == 1
 
