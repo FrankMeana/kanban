@@ -131,20 +131,8 @@ test("persists a moved card after refresh", async ({ page, request }) => {
 
   const card = page.getByTestId("card-card-1");
   const targetColumn = page.getByTestId("column-col-review");
-  const cardBox = await card.boundingBox();
-  const columnBox = await targetColumn.boundingBox();
-  if (!cardBox || !columnBox) {
-    throw new Error("Unable to resolve drag coordinates.");
-  }
 
-  await page.mouse.move(cardBox.x + 8, cardBox.y + 8);
-  await page.mouse.down();
-  await page.mouse.move(
-    columnBox.x + columnBox.width / 2,
-    columnBox.y + 120,
-    { steps: 12 }
-  );
-  await page.mouse.up();
+  await card.dragTo(targetColumn, { steps: 30 });
   await expect(page.getByTestId("column-col-review").getByTestId("card-card-1")).toBeVisible();
   await expect(page.getByText("All changes saved")).toBeVisible();
 

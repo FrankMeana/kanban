@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cmd.exe /c \"\\\\\"C:\\\\Users\\\\frank\\\\Desktop\\\\Courses\\\\AI Coder - Vibe Coder to Agentic Engineer in 3 Weeks\\\\Week 02\\\\projects\\\\kanban\\\\backend\\\\.venv\\\\Scripts\\\\python.exe\\\\\" -m pytest -v --tb=short 2>&1\")",
+      "Bash(echo \"EXIT: $?\")",
+      "Bash(\"C:\\\\Users\\\\frank\\\\Desktop\\\\Courses\\\\AI Coder - Vibe Coder to Agentic Engineer in 3 Weeks\\\\Week 02\\\\projects\\\\kanban\\\\backend\\\\.venv\\\\Scripts\\\\python.exe\" -m pytest -v --tb=short)",
+      "Bash(echo \"Exit: $?\")",
+      "Read(//tmp/**)"
+    ]
+  }
+}
